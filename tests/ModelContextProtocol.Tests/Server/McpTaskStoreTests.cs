@@ -217,6 +217,20 @@ public class McpTaskStoreTests : ClientServerTestBase
     }
 
     [Fact]
+    public async Task UpdateTaskAsync_UnknownId_ThrowsWithInvalidParams()
+    {
+        await using var client = await CreateMcpClientForServer();
+
+        var ex = await Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await client.UpdateTaskAsync(
+                new UpdateTaskRequestParams { TaskId = "nonexistent-id" },
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(McpErrorCode.InvalidParams, ex.ErrorCode);
+        Assert.Contains("Unknown task", ex.Message);
+    }
+
+    [Fact]
     public async Task ToolExecution_Failure_StoresAsCompletedWithError()
     {
         await using var client = await CreateMcpClientForServer();

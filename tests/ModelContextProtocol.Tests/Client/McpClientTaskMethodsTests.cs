@@ -175,16 +175,18 @@ public class McpClientTaskMethodsTests : ClientServerTestBase
     }
 
     [Fact]
-    public async Task CancelTaskAsync_UnknownTaskId_AcknowledgesIdempotently()
+    public async Task CancelTaskAsync_UnknownTaskId_ThrowsWithInvalidParams()
     {
         await using var client = await CreateMcpClientForServer();
         var ct = TestContext.Current.CancellationToken;
 
-        // SEP-2663 requires servers to always acknowledge tasks/cancel, even when the task is
-        // unknown (e.g., has been garbage collected). The default handler must not throw.
-        var result = await client.CancelTaskAsync("nonexistent-id", ct);
+        // SEP-2663: servers SHOULD return -32602 (Invalid params) when the taskId does not
+        // correspond to a known task (e.g., it has been garbage collected).
+        var ex = await Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await client.CancelTaskAsync("nonexistent-id", ct));
 
-        Assert.NotNull(result);
+        Assert.Equal(McpErrorCode.InvalidParams, ex.ErrorCode);
+        Assert.Contains("Unknown task", ex.Message);
     }
 
     [Fact]

@@ -353,6 +353,11 @@ public static class McpTasksBuilderExtensions
                     McpJsonUtilities.ProtocolOptions.GetTypeInfo<IDictionary<string, InputResponse>>())
                 ?? new Dictionary<string, InputResponse>();
 
+            if (await _store.GetTaskAsync(taskId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                throw new McpProtocolException($"Unknown task: '{taskId}'", McpErrorCode.InvalidParams);
+            }
+
             await _store.ResolveInputRequestsAsync(taskId, inputResponses, cancellationToken).ConfigureAwait(false);
 
             return JsonSerializer.SerializeToNode(new UpdateTaskResult(), McpTasksJsonContext.Default.UpdateTaskResult);
@@ -367,12 +372,19 @@ public static class McpTasksBuilderExtensions
             var requestParams = context.Params?.Deserialize(McpTasksJsonContext.Default.CancelTaskRequestParams)
                 ?? throw new McpProtocolException("Missing params for tasks/cancel", McpErrorCode.InvalidParams);
 
-            await _store.SetCancelledAsync(requestParams.TaskId, cancellationToken).ConfigureAwait(false);
+            bool cancelled = await _store.SetCancelledAsync(requestParams.TaskId, cancellationToken).ConfigureAwait(false);
 
             if (_cancellationSources.TryRemove(requestParams.TaskId, out var cts))
             {
                 cts.Cancel();
                 cts.Dispose();
+            }
+            else if (!cancelled &&
+                await _store.GetTaskAsync(requestParams.TaskId, cancellationToken).ConfigureAwait(false) is null)
+            {
+                // Nothing was cancelled and the store doesn't know the task. Cancelling a task that already
+                // reached a terminal status is still acknowledged.
+                throw new McpProtocolException($"Unknown task: '{requestParams.TaskId}'", McpErrorCode.InvalidParams);
             }
 
             return JsonSerializer.SerializeToNode(new CancelTaskResult(), McpTasksJsonContext.Default.CancelTaskResult);
