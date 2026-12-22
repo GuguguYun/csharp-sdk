@@ -223,7 +223,14 @@ public class McpTaskStoreTests : ClientServerTestBase
 
         var ex = await Assert.ThrowsAsync<McpProtocolException>(async () =>
             await client.UpdateTaskAsync(
-                new UpdateTaskRequestParams { TaskId = "nonexistent-id" },
+                new UpdateTaskRequestParams
+                {
+                    TaskId = "nonexistent-id",
+                    InputResponses = new Dictionary<string, InputResponse>
+                    {
+                        ["resp-1"] = new InputResponse { RawValue = JsonElement.Parse("""{"answer":"yes"}""") },
+                    },
+                },
                 TestContext.Current.CancellationToken));
 
         Assert.Equal(McpErrorCode.InvalidParams, ex.ErrorCode);
